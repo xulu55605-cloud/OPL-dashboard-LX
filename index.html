@@ -1,0 +1,1222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- ===== PWA ===== -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#121419">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="OPL看板">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-96.png">
+    <title>Nozzle项目状态可视化看板</title>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --primary-color: #3b82f6;
+            --bg-color: #121419;
+            --card-bg: #1e222c;
+            --text-primary: #f1f5f9;
+            --text-secondary: #cbd5e1;
+            --text-tertiary: #94a3b8;
+            --border-color: #333a47;
+            --shadow-sm: 0 1px 2px rgba(0,0,0,0.35);
+            --shadow-md: 0 4px 12px rgba(0,0,0,0.45);
+            --shadow-lg: 0 8px 24px rgba(0,0,0,0.55);
+            --radius-sm: 4px;
+            --radius-md: 8px;
+            --radius-lg: 12px;
+            --success-color: #22c55e;
+            --danger-color: #ef4444;
+            --warning-color: #f97316;
+            --info-color: #3b82f6;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        /* 新增Tab导航样式 */
+        .tab-nav {
+            display: flex;
+            gap: 2px;
+            background-color: var(--card-bg);
+            border-radius: var(--radius-md);
+            padding: 4px;
+            margin-bottom: 20px;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .tab-item {
+            flex: 1;
+            padding: 12px 20px;
+            text-align: center;
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            font-weight: 500;
+            color: var(--text-secondary);
+            transition: all 0.2s ease;
+        }
+
+        .tab-item.active {
+            background-color: var(--primary-color);
+            color: #FFFFFF;
+        }
+
+        .tab-item:hover:not(.active) {
+            background-color: #272c38;
+        }
+
+        /* 看板页面容器 */
+        .dashboard-page {
+            display: none;
+        }
+
+        .dashboard-page.active {
+            display: block;
+        }
+
+        header {
+            background-color: var(--card-bg);
+            border-radius: var(--radius-lg);
+            padding: 24px 32px;
+            margin-bottom: 20px;
+            box-shadow: var(--shadow-md);
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px;
+        }
+
+        .header-title {
+            font-size: 28px;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .header-subtitle {
+            font-size: 14px;
+            color: var(--text-tertiary);
+            margin-top: 4px;
+        }
+
+        .upload-btn {
+            background-color: var(--primary-color);
+            color: #FFFFFF;
+            border: none;
+            border-radius: var(--radius-md);
+            padding: 12px 24px;
+            font-size: 16px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .upload-btn:hover {
+            background-color: #2563eb;
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-lg);
+        }
+
+        .upload-btn:active {
+            transform: translateY(0);
+        }
+
+        #file-input {
+            display: none;
+        }
+
+        .options-bar {
+            background-color: var(--card-bg);
+            border-radius: var(--radius-md);
+            padding: 16px 24px;
+            margin-bottom: 20px;
+            box-shadow: var(--shadow-sm);
+            display: flex;
+            align-items: center;
+            gap: 12;
+        }
+
+        .options-bar label {
+            font-size: 14px;
+            color: var(--text-secondary);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .options-bar input[type="radio"] {
+            width: 16px;
+            height: 16px;
+            accent-color: var(--primary-color);
+        }
+
+        .filter-bar {
+            background-color: var(--card-bg);
+            border-radius: var(--radius-md);
+            padding: 16px 24px;
+            margin-bottom: 20px;
+            box-shadow: var(--shadow-sm);
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .search-box {
+            flex: 1;
+            min-width: 200px;
+            position: relative;
+        }
+
+        .search-box input {
+            width: 100%;
+            padding: 10px 16px 10px 40px;
+            border: 1px solid var(--border-color);
+            background:#272c38;
+            border-radius: var(--radius-md);
+            font-size: 14px;
+            color: var(--text-primary);
+            transition: all 0.2s ease;
+        }
+
+        .search-box input:focus {
+            outline: none;
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+        }
+
+        .search-box::before {
+            content: '🔍';
+            position: absolute;
+            left: 14px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 16px;
+            color: var(--text-tertiary);
+        }
+
+        .filter-buttons {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .filter-btn {
+            padding: 8px 16px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            background-color: #272c38;
+            color: var(--text-secondary);
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .filter-btn:hover {
+            border-color: var(--primary-color);
+            color: var(--primary-color);
+        }
+
+        .filter-btn.active {
+            background-color: var(--primary-color);
+            border-color: var(--primary-color);
+            color: #FFFFFF;
+        }
+
+        .reset-btn {
+            padding: 8px 16px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            background-color: #272c38;
+            color: var(--text-secondary);
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            margin-left: auto;
+        }
+
+        .reset-btn:hover {
+            border-color: var(--warning-color);
+            color: var(--warning-color);
+        }
+
+        .data-preview {
+            background-color: var(--card-bg);
+            border-radius: var(--radius-md);
+            padding: 16px 24px;
+            margin-bottom: 20px;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .preview-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 12px;
+            cursor: pointer;
+        }
+
+        .preview-title {
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .preview-toggle {
+            font-size: 14px;
+            color: var(--primary-color);
+            font-weight: 500;
+        }
+
+        .preview-content {
+            overflow-x: auto;
+            max-height: 0;
+            opacity: 0;
+            transition: all 0.3s ease;
+        }
+
+        .preview-content.expanded {
+            max-height: 200px;
+            opacity: 1;
+            margin-top: 12px;
+        }
+
+        .preview-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .preview-table th,
+        .preview-table td {
+            padding: 8px 12px;
+            text-align: left;
+            border: 1px solid var(--border-color);
+            font-size: 14px;
+        }
+
+        .preview-table th {
+            background-color: #272c38;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .preview-table td {
+            color: var(--text-secondary);
+            background:#232833;
+        }
+
+        .dashboard-container {
+            position: relative;
+            display: flex;
+            gap: 20px;
+            align-items: flex-start;
+        }
+
+        .status-legend {
+            position: sticky;
+            top: 20px;
+            flex-shrink: 0;
+            width: 200px;
+            background-color: var(--card-bg);
+            border-radius: var(--radius-md);
+            padding: 20px;
+            box-shadow: var(--shadow-md);
+        }
+
+        .legend-title {
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 16px;
+        }
+
+        .legend-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 14px;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .legend-item:hover {
+            transform: translateX(4px);
+        }
+
+        .legend-color {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        .legend-count {
+            margin-left: auto;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .dashboard {
+            flex: 1;
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 20px;
+        }
+
+        .card {
+            background-color: var(--card-bg);
+            border-radius: var(--radius-md);
+            padding: 20px;
+            padding-bottom: 55px;
+            box-shadow: var(--shadow-sm);
+            transition: all 0.2s ease;
+            cursor: pointer;
+            position: relative;
+            border: 2px solid transparent;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: var(--shadow-lg);
+        }
+
+        /* 紧急卡片：粗红边框 + 缩放+闪烁 */
+        .card.urgent {
+            border: 3px solid var(--danger-color);
+            animation: blink 0.4s infinite alternate;
+        }
+        @keyframes blink {
+            from {
+                box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4);
+                transform: scale(1);
+            }
+            to {
+                box-shadow: 0 0 0 8px rgba(239, 68, 68, 0.12);
+                transform: scale(1.05);
+            }
+        }
+
+        .card.dragging {
+            opacity: 0.5;
+            transform: rotate(5deg);
+        }
+
+        .card.drag-over {
+            border: 2px dashed var(--primary-color);
+            transform: scale(1.05);
+        }
+
+        /* 状态字体加大，底部居中 */
+        .card-status {
+            position: absolute;
+            bottom: 14px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 4px 10px;
+            border-radius: var(--radius-sm);
+            font-size: 14px;
+            font-weight: 600;
+            color: #FFFFFF;
+            white-space: nowrap;
+        }
+
+        .card-title {
+            font-size: 18px;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 12px;
+            padding-right: 60px;
+            line-height: 1.4;
+        }
+
+        .card-subtitle {
+            font-size: 14px;
+            color: var(--text-secondary);
+            margin-bottom: 8px;
+            line-height: 1.5;
+        }
+
+        .card-actions {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            display: flex;
+            gap: 4px;
+        }
+
+        .action-btn {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            border: none;
+            background-color: #272c38;
+            color: var(--text-secondary);
+            font-size: 12px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .action-btn:hover {
+            background-color: var(--primary-color);
+            color: #FFFFFF;
+        }
+
+        .empty-state {
+            grid-column: 1 / -1;
+            text-align: center;
+            padding: 60px 20px;
+            color: var(--text-tertiary);
+        }
+
+        .empty-state-icon {
+            font-size: 48px;
+            margin-bottom: 16px;
+            opacity: 0.5;
+        }
+
+        .empty-state-text {
+            font-size: 18px;
+            margin-bottom: 8px;
+        }
+
+        .empty-state-subtext {
+            font-size: 14px;
+        }
+
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.75);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .modal-overlay.active {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .modal {
+            background-color: var(--card-bg);
+            border-radius: var(--radius-lg);
+            width: 90%;
+            max-width: 800px;
+            max-height: 80vh;
+            overflow-y: auto;
+            box-shadow: var(--shadow-lg);
+            transform: scale(0.9);
+            transition: all 0.3s ease;
+        }
+
+        .modal-overlay.active .modal {
+            transform: scale(1);
+        }
+
+        .modal-header {
+            padding: 20px 24px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .modal-title {
+            font-size: 20px;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .modal-close {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            border: none;
+            background-color: #272c38;
+            color: var(--text-secondary);
+            font-size: 16px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-close:hover {
+            background-color: var(--danger-color);
+            color: #FFFFFF;
+        }
+
+        .modal-body {
+            padding: 24px;
+        }
+
+        .detail-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .detail-table tr {
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .detail-table tr:last-child {
+            border-bottom: none;
+        }
+
+        .detail-table th,
+        .detail-table td {
+            padding: 12px 8px;
+            text-align: left;
+            font-size: 14px;
+        }
+
+        .detail-table th {
+            width: 120px;
+            font-weight: 600;
+            color: var(--text-primary);
+            background-color: #272c38;
+            border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+        }
+
+        .detail-table td {
+            color: var(--text-secondary);
+            background:#232833;
+            line-height: 1.6;
+        }
+
+        @media (max-width: 768px) {
+            body {
+                padding: 12px;
+            }
+
+            .tab-item {
+                padding: 10px 12px;
+                font-size: 14px;
+            }
+
+            header {
+                padding: 20px;
+            }
+
+            .header-title {
+                font-size: 22px;
+            }
+
+            .upload-btn {
+                width: 100%;
+                justify-content: center;
+            }
+
+            .dashboard-container {
+                flex-direction: column;
+            }
+
+            .status-legend {
+                width: 100%;
+                position: static;
+            }
+
+            .legend-list {
+                display: grid;
+                grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+            }
+
+            .dashboard {
+                grid-template-columns: 1fr;
+            }
+
+            .modal {
+                width: 95%;
+            }
+        }
+		.author-info {
+		            position: fixed;
+		            left: 15px;
+		            bottom: 15px;
+		            color: #999;
+		            font-size: 18px;
+		            z-index: 999;
+		            user-select: none;
+		            opacity: 0.8;
+		        }
+		        .author-info:hover {
+		            opacity: 1;
+		            color: #ccc;
+		}
+    </style>
+	<!-- ========== 黑客帝国字母雨背景样式 ========== -->
+	<style>
+	    #matrix-canvas {
+	        position: fixed;
+	        top: 0;
+	        left: 0;
+	        width: 100%;
+	        height: 100%;
+	        z-index: -1;
+	        pointer-events: none;
+	        opacity: 0.08;
+	    }
+	</style>
+</head>
+<body>
+    <div class="tab-nav">
+        <div class="tab-item active" data-page="project">项目状态看板</div>
+        <div class="tab-item" data-page="survey">Nozzle调查进度看板</div>
+    </div>
+
+    <div class="dashboard-page active" id="project-page">
+        <header>
+            <div>
+                <div class="header-title">Nozzle项目状态可视化看板</div>
+                <div class="header-subtitle">上传Excel文件，自动生成项目状态卡片，支持拖拽排序、搜索筛选</div>
+            </div>
+            <label for="file-input" class="upload-btn">
+                <span>📁</span>
+                选择Excel文件
+            </label>
+            <input type="file" id="file-input" accept=".xlsx, .xls, .xlsm">
+        </header>
+
+        <div class="options-bar">
+            <label>
+                <input type="radio" name="header-option" value="has-header" checked>
+                Excel第一行为表头
+            </label>
+            <label>
+                <input type="radio" name="header-option" value="no-header">
+                Excel无表头
+            </label>
+        </div>
+
+        <div class="filter-bar">
+            <div class="search-box">
+                <input type="text" id="search-input" placeholder="搜索项目名称...">
+            </div>
+            <div class="filter-buttons">
+                <button class="filter-btn active" data-filter="all">全部</button>
+                <button class="filter-btn" data-filter="urgent">紧急</button>
+            </div>
+            <button class="reset-btn" id="reset-sort">重置排序</button>
+        </div>
+
+        <div class="data-preview">
+            <div class="preview-header" id="preview-toggle">
+                <div class="preview-title">Excel数据预览</div>
+                <div class="preview-toggle">展开 ▼</div>
+            </div>
+            <div class="preview-content" id="preview-content">
+                <table class="preview-table" id="preview-table"></table>
+            </div>
+        </div>
+
+        <div class="dashboard-container">
+            <div class="status-legend">
+                <div class="legend-title">状态说明</div>
+                <div class="legend-list" id="legend-list"></div>
+            </div>
+            <div class="dashboard" id="dashboard"></div>
+        </div>
+    </div>
+
+    <div class="dashboard-page" id="survey-page">
+        <header>
+            <div>
+                <div class="header-title">Nozzle调查进度可视化看板</div>
+                <div class="header-subtitle">自动读取同Excel文件中「Nozzle调查进度」Sheet数据，支持拖拽排序、搜索筛选</div>
+            </div>
+        </header>
+
+        <div class="filter-bar">
+            <div class="search-box">
+                <input type="text" id="survey-search-input" placeholder="搜索调查项名称...">
+            </div>
+            <div class="filter-buttons">
+                <button class="filter-btn active" data-filter="all">全部</button>
+                <button class="filter-btn" data-filter="urgent">紧急</button>
+            </div>
+            <button class="reset-btn" id="survey-reset-sort">重置排序</button>
+        </div>
+
+        <div class="data-preview">
+            <div class="preview-header" id="survey-preview-toggle">
+                <div class="preview-title">调查进度数据预览</div>
+                <div class="preview-toggle">展开 ▼</div>
+            </div>
+            <div class="preview-content" id="survey-preview-content">
+                <table class="preview-table" id="survey-preview-table"></table>
+            </div>
+        </div>
+
+        <div class="dashboard-container">
+            <div class="status-legend">
+                <div class="legend-title">状态说明</div>
+                <div class="legend-list" id="survey-legend-list"></div>
+            </div>
+            <div class="dashboard" id="survey-dashboard"></div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="modal-overlay">
+        <div class="modal">
+            <div class="modal-header">
+                <div class="modal-title" id="modal-title">详情信息</div>
+                <button class="modal-close" id="modal-close">✕</button>
+            </div>
+            <div class="modal-body" id="modal-body"></div>
+        </div>
+    </div>
+	<!-- 黑客帝国字母雨背景 -->
+	<canvas id="matrix-canvas">
+
+    <script>
+        // 全局变量
+        let excelFile = null;
+        let projectSheetData = [];
+        let surveySheetData = [];
+        let projectHeaderRow = [];
+        let surveyHeaderRow = [];
+        let projectDataRows = [];
+        let surveyDataRows = [];
+        let currentFilter = 'all';
+        let currentSurveyFilter = 'all';
+        let draggedElement = null;
+
+        const fileInput = document.getElementById('file-input');
+        const headerOptions = document.querySelectorAll('input[name="header-option"]');
+        const searchInput = document.getElementById('search-input');
+        const filterButtons = document.querySelectorAll('.filter-buttons .filter-btn');
+        const resetSortBtn = document.getElementById('reset-sort');
+        const previewToggle = document.getElementById('preview-toggle');
+        const previewContent = document.getElementById('preview-content');
+        const previewTable = document.getElementById('preview-table');
+        const legendList = document.getElementById('legend-list');
+        const dashboard = document.getElementById('dashboard');
+        const modalOverlay = document.getElementById('modal-overlay');
+        const modalTitle = document.getElementById('modal-title');
+        const modalBody = document.getElementById('modal-body');
+        const modalClose = document.getElementById('modal-close');
+
+        const tabItems = document.querySelectorAll('.tab-item');
+        const dashboardPages = document.querySelectorAll('.dashboard-page');
+        const surveySearchInput = document.getElementById('survey-search-input');
+        const surveyFilterButtons = document.querySelectorAll('#survey-page .filter-buttons .filter-btn');
+        const surveyResetSortBtn = document.getElementById('survey-reset-sort');
+        const surveyPreviewToggle = document.getElementById('survey-preview-toggle');
+        const surveyPreviewContent = document.getElementById('survey-preview-content');
+        const surveyPreviewTable = document.getElementById('survey-preview-table');
+        const surveyLegendList = document.getElementById('survey-legend-list');
+        const surveyDashboard = document.getElementById('survey-dashboard');
+
+        function stringToColor(str) {
+            let hash = 0;
+            for (let i = 0; i < str.length; i++) {
+                hash = str.charCodeAt(i) + ((hash << 5) - hash);
+            }
+            const hue = hash % 360;
+            return `hsl(${hue}, 70%, 45%)`;
+        }
+
+        function getStatusColor(status) {
+            const statusLower = status.toLowerCase();
+            if (statusLower.includes('完成') || statusLower.includes('正常') || statusLower.includes('已完成')) {
+                return 'var(--success-color)';
+            } else if (statusLower.includes('紧急') || statusLower.includes('异常') || statusLower.includes('风险')) {
+                return 'var(--danger-color)';
+            } else if (statusLower.includes('进行中') || statusLower.includes('处理中')) {
+                return 'var(--info-color)';
+            } else if (statusLower.includes('待处理') || statusLower.includes('未开始')) {
+                return 'var(--warning-color)';
+            } else {
+                return stringToColor(status);
+            }
+        }
+
+        function parseExcel(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    try {
+                        const data = new Uint8Array(e.target.result);
+                        const workbook = XLSX.read(data, { cellStyles: true });
+                        resolve(workbook);
+                    } catch (error) {
+                        reject(error);
+                    }
+                };
+                reader.onerror = reject;
+                reader.readAsArrayBuffer(file);
+            });
+        }
+
+        function processProjectSheet(workbook) {
+            const firstSheetName = workbook.SheetNames[0];
+            const worksheet = workbook.Sheets[firstSheetName];
+            projectSheetData = XLSX.utils.sheet_to_json(worksheet, { header: 1, raw: false });
+            const hasHeader = document.querySelector('input[name="header-option"]:checked').value === 'has-header';
+            if (hasHeader && projectSheetData.length > 0) {
+                projectHeaderRow = projectSheetData[0];
+                projectDataRows = projectSheetData.slice(1);
+            } else {
+                projectHeaderRow = [];
+                projectDataRows = projectSheetData;
+            }
+            projectDataRows = projectDataRows.filter(row => row.length > 0 && row[4] !== undefined && row[4] !== '');
+        }
+
+        function processSurveySheet(workbook) {
+            const surveySheetName = workbook.SheetNames.find(name => name === 'Nozzle调查进度');
+            if (!surveySheetName) {
+                surveySheetData = [];
+                surveyHeaderRow = [];
+                surveyDataRows = [];
+                return;
+            }
+            const worksheet = workbook.Sheets[surveySheetName];
+            surveySheetData = XLSX.utils.sheet_to_json(worksheet, { header: 1, raw: false });
+            if (surveySheetData.length > 0) {
+                surveyHeaderRow = surveySheetData[0];
+                surveyDataRows = surveySheetData.slice(1);
+            } else {
+                surveyHeaderRow = [];
+                surveyDataRows = [];
+            }
+            surveyDataRows = surveyDataRows.filter(row => row.length > 0);
+        }
+
+        function renderProjectDashboard() {
+            // 新增：动态更新项目状态看板Tab的数字
+            const projectTab = document.querySelector('.tab-item[data-page="project"]');
+            if (projectTab) projectTab.textContent = `项目状态看板 (${projectDataRows.length})`;
+
+            if (projectDataRows.length === 0) {
+                dashboard.innerHTML = `<div class="empty-state"><div class="empty-state-icon">📊</div><div class="empty-state-text">暂无数据</div><div class="empty-state-subtext">请上传Excel文件，确保数据格式正确</div></div>`;
+                legendList.innerHTML = '';
+                return;
+            }
+            const statusStats = new Map();
+            projectDataRows.forEach(row => {
+                const status = row[4] || '无状态';
+                statusStats.set(status, (statusStats.get(status) || 0) + 1);
+            });
+            legendList.innerHTML = '';
+            statusStats.forEach((count, status) => {
+                const color = getStatusColor(status);
+                const legendItem = document.createElement('div');
+                legendItem.className = 'legend-item';
+                legendItem.dataset.status = status;
+                legendItem.innerHTML = `<div class="legend-color" style="background-color: ${color}"></div><span>${status}</span><span class="legend-count">${count}</span>`;
+                legendItem.addEventListener('click', () => filterByStatus(status));
+                legendList.appendChild(legendItem);
+            });
+            renderProjectCards();
+        }
+
+        function renderProjectCards() {
+            dashboard.innerHTML = '';
+            let filteredRows = projectDataRows;
+            if (currentFilter === 'urgent') filteredRows = filteredRows.filter(row => (row[4]||'').toLowerCase().includes('紧急'));
+            else if (currentFilter !== 'all') filteredRows = filteredRows.filter(row => row[4] === currentFilter);
+            const searchTerm = searchInput.value.toLowerCase();
+            if (searchTerm) filteredRows = filteredRows.filter(row => (`${row[1]||''}${row[2]||''}`).toLowerCase().includes(searchTerm));
+            if (filteredRows.length === 0) {
+                dashboard.innerHTML = `<div class="empty-state"><div class="empty-state-icon">🔍</div><div class="empty-state-text">未找到匹配数据</div><div class="empty-state-subtext">请调整搜索或筛选条件</div></div>`;
+                return;
+            }
+            filteredRows.forEach((row, index) => {
+                const status = row[4] || '无状态';
+                const statusColor = getStatusColor(status);
+                const isUrgent = status.toLowerCase().includes('紧急');
+                const cardTitle = `${row[1]||''} ${row[2]||''}`.trim() || '无标题';
+                const cardSubtitle = row[3] || '';
+                const card = document.createElement('div');
+                card.className = `card ${isUrgent ? 'urgent' : ''}`;
+                card.draggable = true;
+                card.dataset.index = index;
+                card.innerHTML = `<div class="card-status" style="background-color: ${statusColor}">${status}</div><div class="card-title">${cardTitle}</div><div class="card-subtitle">${cardSubtitle}</div><div class="card-actions"><button class="action-btn pin-top" title="置顶">↑</button><button class="action-btn pin-bottom" title="置底">↓</button></div>`;
+                card.addEventListener('click', () => showProjectModal(row));
+                card.addEventListener('dragstart', handleDragStart);
+                card.addEventListener('dragover', handleDragOver);
+                card.addEventListener('drop', handleDrop);
+                card.addEventListener('dragend', handleDragEnd);
+                card.querySelector('.pin-top').onclick=e=>{e.stopPropagation();pinCardToTop(card,dashboard)};
+                card.querySelector('.pin-bottom').onclick=e=>{e.stopPropagation();pinCardToBottom(card,dashboard)};
+                dashboard.appendChild(card);
+            });
+        }
+
+        function renderSurveyDashboard() {
+            // 新增：动态更新Nozzle调查进度看板Tab的数字
+            const surveyTab = document.querySelector('.tab-item[data-page="survey"]');
+            if (surveyTab) surveyTab.textContent = `Nozzle调查进度看板 (${surveyDataRows.length})`;
+
+            if (surveyDataRows.length === 0) {
+                surveyDashboard.innerHTML = `<div class="empty-state"><div class="empty-state-icon">📊</div><div class="empty-state-text">暂无数据</div><div class="empty-state-subtext">未找到「Nozzle调查进度」Sheet或数据为空</div></div>`;
+                surveyLegendList.innerHTML = '';
+                return;
+            }
+            const statusStats = new Map();
+            surveyDataRows.forEach(row => {
+                const status = row[5] || '无状态';
+                statusStats.set(status, (statusStats.get(status) || 0) + 1);
+            });
+            surveyLegendList.innerHTML = '';
+            statusStats.forEach((count, status) => {
+                const color = getStatusColor(status);
+                const legendItem = document.createElement('div');
+                legendItem.className = 'legend-item';
+                legendItem.dataset.status = status;
+                legendItem.innerHTML = `<div class="legend-color" style="background-color: ${color}"></div><span>${status}</span><span class="legend-count">${count}</span>`;
+                legendItem.addEventListener('click', () => filterSurveyByStatus(status));
+                surveyLegendList.appendChild(legendItem);
+            });
+            renderSurveyCards();
+        }
+
+        function renderSurveyCards() {
+            surveyDashboard.innerHTML = '';
+            let filteredRows = surveyDataRows;
+            if (currentSurveyFilter === 'urgent') filteredRows = filteredRows.filter(row=>(row[5]||'').toLowerCase().includes('紧急'));
+            else if(currentSurveyFilter!=='all') filteredRows=filteredRows.filter(row=>row[5]===currentSurveyFilter);
+            const searchTerm = surveySearchInput.value.toLowerCase();
+            if(searchTerm) filteredRows=filteredRows.filter(row=>`${row[1]||''}${row[2]||''}${row[3]||''}`.toLowerCase().includes(searchTerm));
+            if(filteredRows.length===0){
+                surveyDashboard.innerHTML=`<div class="empty-state"><div class="empty-state-icon">🔍</div><div class="empty-state-text">未找到匹配数据</div><div class="empty-state-subtext">请调整搜索或筛选条件</div></div>`;
+                return;
+            }
+            filteredRows.forEach((row,index)=>{
+                const status=row[5]||'无状态';
+                const statusColor=getStatusColor(status);
+                const isUrgent=status.toLowerCase().includes('紧急');
+                const cardTitle=`${row[1]||''}${row[2]||''}${row[3]||''}`.trim()||'无标题';
+                const card=document.createElement('div');
+                card.className=`card ${isUrgent?'urgent':''}`;
+                card.draggable=true;
+                card.dataset.index=index;
+                card.innerHTML=`<div class="card-status" style="background-color:${statusColor}">${status}</div><div class="card-title">${cardTitle}</div><div class="card-actions"><button class="action-btn pin-top" title="置顶">↑</button><button class="action-btn pin-bottom" title="置底">↓</button></div>`;
+                card.onclick=()=>showSurveyModal(row);
+                card.addEventListener('dragstart',handleDragStart);
+                card.addEventListener('dragover',handleDragOver);
+                card.addEventListener('drop',handleDrop);
+                card.addEventListener('dragend',handleDragEnd);
+                card.querySelector('.pin-top').onclick=e=>{e.stopPropagation();pinCardToTop(card,surveyDashboard)};
+                card.querySelector('.pin-bottom').onclick=e=>{e.stopPropagation();pinCardToBottom(card,surveyDashboard)};
+                surveyDashboard.appendChild(card);
+            })
+        }
+
+        function showProjectModal(row){
+            modalTitle.textContent=`${row[1]||''} ${row[2]||''}`.trim()||'详情信息';
+            let html='<table class="detail-table">';
+            for(let i=0;i<6;i++){
+                const th=projectHeaderRow[i]||`列${String.fromCharCode(65+i)}`;
+                html+=`<tr><th>${th}</th><td>${row[i]||''}</td></tr>`;
+            }
+            html+='</table>';
+            modalBody.innerHTML=html;
+            modalOverlay.classList.add('active');
+        }
+        function showSurveyModal(row){
+            modalTitle.textContent=`${row[1]||''}${row[2]||''}${row[3]||''}`.trim()||'详情信息';
+            let html='<table class="detail-table">';
+            for(let i=0;i<7;i++){
+                const th=surveyHeaderRow[i]||`列${String.fromCharCode(65+i)}`;
+                html+=`<tr><th>${th}</th><td>${row[i]||''}</td></tr>`;
+            }
+            html+='</table>';
+            modalBody.innerHTML=html;
+            modalOverlay.classList.add('active');
+        }
+
+        function handleDragStart(e){draggedElement=e.target;e.target.classList.add('dragging');e.dataTransfer.effectAllowed='move'}
+        function handleDragOver(e){e.preventDefault();const t=e.target.closest('.card');if(t&&t!==draggedElement)t.classList.add('drag-over')}
+        function handleDrop(e){
+            e.preventDefault();
+            const t=e.target.closest('.card');
+            if(t&&t!==draggedElement){
+                const p=t.parentNode;
+                const r1=draggedElement.getBoundingClientRect(),r2=t.getBoundingClientRect();
+                if(r1.top<r2.top)p.insertBefore(draggedElement,t);else p.insertBefore(draggedElement,t.nextSibling);
+            }
+        }
+        function handleDragEnd(e){e.target.classList.remove('dragging');document.querySelectorAll('.card').forEach(c=>c.classList.remove('drag-over'));draggedElement=null}
+        function pinCardToTop(c,wrap){wrap.insertBefore(c,wrap.firstChild)}
+        function pinCardToBottom(c,wrap){wrap.appendChild(c)}
+
+        function filterByStatus(s){currentFilter=s;filterButtons.forEach(b=>b.classList.remove('active'));document.querySelector(`.filter-btn[data-filter="${s}"]`)?.classList.add('active');renderProjectCards()}
+        function filterSurveyByStatus(s){currentSurveyFilter=s;surveyFilterButtons.forEach(b=>b.classList.remove('active'));document.querySelector(`#survey-page .filter-btn[data-filter="${s}"]`)?.classList.add('active');renderSurveyCards()}
+
+        function renderProjectPreview(){
+            previewTable.innerHTML='';
+            if(projectSheetData.length===0)return;
+            let h='';
+            projectSheetData.slice(0,2).forEach((r,i)=>{h+='<tr>';r.forEach(c=>h+=i?'<td>'+(c||'')+'</td>':'<th>'+(c||'')+'</th>');h+='</tr>'});
+            previewTable.innerHTML=h;
+        }
+        function renderSurveyPreview(){
+            surveyPreviewTable.innerHTML='';
+            if(surveySheetData.length===0)return;
+            let h='';
+            surveySheetData.slice(0,2).forEach((r,i)=>{h+='<tr>';r.forEach(c=>h+=i?'<td>'+(c||'')+'</td>':'<th>'+(c||'')+'</th>');h+='</tr>'});
+            surveyPreviewTable.innerHTML=h;
+        }
+
+        fileInput.onchange=async e=>{
+            const f=e.target.files[0];if(!f)return;excelFile=f;
+            try{
+                const wb=await parseExcel(f);
+                processProjectSheet(wb);processSurveySheet(wb);
+                renderProjectDashboard();renderSurveyDashboard();renderProjectPreview();renderSurveyPreview();
+            }catch{alert('文件解析失败')}
+        }
+        headerOptions.forEach(o=>o.onchange=async()=>{
+            if(!excelFile)return;
+            const wb=await parseExcel(excelFile);
+            processProjectSheet(wb);renderProjectDashboard();renderProjectPreview();
+        })
+        searchInput.oninput=renderProjectCards;
+        filterButtons.forEach(b=>b.onclick=()=>{currentFilter=b.dataset.filter;filterButtons.forEach(x=>x.classList.remove('active'));b.classList.add('active');renderProjectCards()});
+        resetSortBtn.onclick=renderProjectCards;
+        previewToggle.onclick=()=>{previewContent.classList.toggle('expanded');previewToggle.querySelector('.preview-toggle').textContent=previewContent.classList.contains('expanded')?'收起 ▲':'展开 ▼'}
+        tabItems.forEach(t=>t.onclick=()=>{
+            tabItems.forEach(x=>x.classList.remove('active'));t.classList.add('active');
+            dashboardPages.forEach(p=>p.classList.remove('active'));
+            document.getElementById(`${t.dataset.page}-page`).classList.add('active');
+        })
+        surveySearchInput.oninput=renderSurveyCards;
+        surveyFilterButtons.forEach(b=>b.onclick=()=>{currentSurveyFilter=b.dataset.filter;surveyFilterButtons.forEach(x=>x.classList.remove('active'));b.classList.add('active');renderSurveyCards()})
+        surveyResetSortBtn.onclick=renderSurveyCards;
+        surveyPreviewToggle.onclick=()=>{surveyPreviewContent.classList.toggle('expanded');surveyPreviewToggle.querySelector('.preview-toggle').textContent=surveyPreviewContent.classList.contains('expanded')?'收起 ▲':'展开 ▼'}
+        modalClose.onclick=()=>modalOverlay.classList.remove('active');
+        modalOverlay.onclick=e=>{if(e.target===modalOverlay)modalOverlay.classList.remove('active')}
+    </script>
+	
+	<!-- ========== 黑客帝国字母雨 ========== -->
+	<script>
+	(function () {
+	    const canvas = document.getElementById('matrix-canvas');
+	    const ctx = canvas.getContext('2d');
+	
+	    // 字符集：日文片假名 + 英文字母 + 数字，更接近电影原版
+	    const charArr = ['FOTON', 'YTO', 'GWM', 'Quanchai', '长城', 'SANY', 'Yunnei','云内', 'JMC', '全柴', '福田', 'CAMC', '常发', '一拖', 'JAC', 'Qingling', 'DFLE', '东风', '新柴', '江淮', 'NAVECO', '华菱', 'Changchai', '南汽'];
+	
+	    const FONT_SIZE = 15;
+	    let columns = 0;
+	    // 每列当前下落位置（字符行数）
+	    let drops = [];
+	
+	    function resize() {
+	        canvas.width  = window.innerWidth;
+	        canvas.height = window.innerHeight;
+	        columns = Math.floor(canvas.width / FONT_SIZE);
+	        // 重置或扩展 drops 数组，新列从随机位置开始（负值让启动时错开）
+	        const prev = drops.length;
+	        drops.length = columns;
+	        for (let i = prev; i < columns; i++) {
+	            drops[i] = -Math.floor(Math.random() * (canvas.height / FONT_SIZE));
+	        }
+	    }
+	
+	    window.addEventListener('resize', resize);
+	    resize();
+	
+	    function draw() {
+	        // 半透明黑色遮罩，形成"拖尾消退"效果
+	        ctx.fillStyle = 'rgba(18, 20, 25, 0.18)';
+	        ctx.fillRect(0, 0, canvas.width, canvas.height);
+	
+	        ctx.font = FONT_SIZE + 'px "Courier New", monospace';
+	
+	        for (let i = 0; i < columns; i++) {
+	            const y = drops[i] * FONT_SIZE;
+	
+	            // 最亮的头部字符：纯白
+	            const headChar = charArr[Math.floor(Math.random() * charArr.length)];
+	            ctx.fillStyle = '#ffffff';
+	            ctx.shadowColor = '#00ff41';
+	            ctx.shadowBlur = 4;
+	            ctx.fillText(headChar, i * FONT_SIZE, y);
+	
+	            // 其余字符绿色，越往上越暗（通过随机亮度模拟）
+	            const bodyChar = charArr[Math.floor(Math.random() * charArr.length)];
+	            // 随机一个稍暗一点的绿，增加层次感
+	            const brightness = Math.floor(Math.random() * 80 + 255); // 80-160
+	            ctx.fillStyle = `rgb(0, ${brightness + 255}, ${Math.floor(brightness * 0.25)})`;
+	            ctx.shadowColor = '#00ff41';
+	            ctx.shadowBlur = 4;
+	            ctx.fillText(bodyChar, i * FONT_SIZE, y - FONT_SIZE);
+	
+	            // 当字符落到底部以下时，以随机概率重置回顶部（形成不同长度的流）
+	            if (y > canvas.height && Math.random() > 0.975) {
+	                drops[i] = 0;
+	            }
+	
+	            drops[i]++;
+	        }
+	
+	        ctx.shadowBlur = 0;
+	    }
+	
+	    // 约24帧/秒，速度适中
+	    setInterval(draw, 206);
+	})();
+	</script>
+<div class="author-info">Author：LU Xu @2026.6</div>
+    <script>
+        if ("serviceWorker" in navigator) {
+            window.addEventListener("load", () => {
+                navigator.serviceWorker.register("./sw.js")
+                    .then(r => console.log("[PWA] SW:", r.scope))
+                    .catch(e => console.warn("[PWA] SW failed:", e));
+            });
+        }
+        let _dPr = null;
+        const _banner = document.createElement("div");
+        _banner.id = "pwa-banner";
+        _banner.innerHTML = `<span style="flex:1"><strong style="display:block;color:#f1f5f9;font-size:15px">安装到桌面，像App一样使用</strong><span style="color:#94a3b8;font-size:13px">无需应用商店，一键添加到主屏幕</span></span><button id="pwa-btn-ok" style="background:#3b82f6;color:#fff;border:none;padding:9px 18px;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer">立即安装</button><button id="pwa-btn-no" style="background:transparent;color:#94a3b8;border:1px solid #333a47;padding:9px 14px;border-radius:8px;font-size:14px;cursor:pointer;margin-left:8px">稍后</button>`;
+        Object.assign(_banner.style, {display:"none",position:"fixed",bottom:"0",left:"0",right:"0",background:"linear-gradient(135deg,#121419,#1e222c)",borderTop:"1px solid #3b82f6",padding:"14px 20px",zIndex:"9999",alignItems:"center",gap:"14px",boxShadow:"0 -4px 20px rgba(59,130,246,0.2)",animation:"pwa-up .4s ease"});
+        document.head.insertAdjacentHTML("beforeend","<style>@keyframes pwa-up{from{transform:translateY(100%);opacity:0}to{transform:translateY(0);opacity:1}}</style>");
+        document.body.appendChild(_banner);
+        window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); _dPr = e; if (!sessionStorage.getItem("pwa-no")) _banner.style.display = "flex"; });
+        document.getElementById("pwa-btn-ok").onclick = async () => { if (!_dPr) return; _dPr.prompt(); await _dPr.userChoice; _dPr = null; _banner.style.display = "none"; };
+        document.getElementById("pwa-btn-no").onclick = () => { _banner.style.display = "none"; sessionStorage.setItem("pwa-no","1"); };
+        window.addEventListener("appinstalled", () => { _banner.style.display = "none"; });
+    </script>
+</body>
+</html>
